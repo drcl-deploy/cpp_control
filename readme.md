@@ -56,13 +56,14 @@ buttons (joy / unitree gamepad): `X` nominal pose · `A` policy · `B` zeroing �
 **keyframe PD**: hold any frame of any BeyondMimic motion.npz (IsaacLab joint order) on the G1, joints nudged live — no policy involved.
 
 ```bash
+pip install viser mujoco               # one-time, viewer deps
 ros2 launch cpp_control g1_keyframe_pd.launch.py motion:=/path/to/motion.npz
 #   offset:='left_wrist_roll_joint=-15' # deg on top of the clip; every joint also has a live slider
 #   interp_time:=5.0                    # ramp seconds after A
 ```
 
 1. `X` nominal pose
-2. viser (`localhost:8080`): scrub frames, jump 4-contact holds, nudge joint offsets
+2. viser (`localhost:8080`): scrub frames, nudge joint offsets (+ jump 4-contact holds, if the npz has `contact`)
 3. `Commit & push`: node stages the 29 targets (clamped 0.05 rad inside limits)
 4. `A`: smoothstep from the measured pose to the keyframe, then hold (locomotion kps/kds)
 5. push another frame + `A` to move on · `B` zeroing · `Y` damping
