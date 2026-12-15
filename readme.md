@@ -42,6 +42,9 @@ ros2 launch cpp_control g1_vibe_sonic.launch.py \
 ros2 launch cpp_control g1_sonic_tracker.launch.py motion_path:=''
 publish-motion /path/to/motion.npz     # stage -> RB -> L1 prep -> A track -> RB -> repeat
 
+# G1 keyframe PD: ramp to any frame of a BeyondMimic motion.npz (viewer needs: pip install viser mujoco)
+ros2 launch cpp_control g1_keyframe_pd.launch.py motion:=/path/to/motion.npz
+
 # deploy infra self-test (+ optional smoke of a real export)
 ./build/cpp_control/deploy_selftest [policy.onnx [policy.manifest.json]]
 
@@ -52,21 +55,6 @@ ros2 launch cpp_control mini_pi_dive.launch.py
 
 buttons (joy / unitree gamepad): `X` nominal pose · `A` policy · `B` zeroing ·
 `Y` damping · `RB/R1` stand.
-
-**keyframe PD**: hold any frame of any BeyondMimic motion.npz (IsaacLab joint order) on the G1, joints nudged live — no policy involved.
-
-```bash
-pip install viser mujoco               # one-time, viewer deps
-ros2 launch cpp_control g1_keyframe_pd.launch.py motion:=/path/to/motion.npz
-#   offset:='left_wrist_roll_joint=-15' # deg on top of the clip; every joint also has a live slider
-#   interp_time:=5.0                    # ramp seconds after A
-```
-
-1. `X` nominal pose
-2. viser (`localhost:8080`): scrub frames, nudge joint offsets (+ jump 4-contact holds, if the npz has `contact`)
-3. `Commit & push`: node stages the 29 targets (clamped 0.05 rad inside limits)
-4. `A`: smoothstep from the measured pose to the keyframe, then hold (locomotion kps/kds)
-5. push another frame + `A` to move on · `B` zeroing · `Y` damping
 
 **stand mode**: set `stand_onnx_path` in any g1 config yaml to a base-SONIC
 export and `RB/R1` runs an actively-balancing SONIC stand
