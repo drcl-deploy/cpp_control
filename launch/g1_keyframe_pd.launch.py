@@ -17,8 +17,7 @@ from launch_ros.parameter_descriptions import ParameterValue
 def generate_launch_description():
     gains = os.path.join(get_package_share_directory('cpp_control'), 'config', 'locomotion', 'g1.yaml')
     return LaunchDescription([
-        DeclareLaunchArgument('motion', description='motion.npz to scrub'),
-        DeclareLaunchArgument('map', default_value='', description="joint map json ('' = map.json beside the npz, else motor order)"),
+        DeclareLaunchArgument('motion', description='BeyondMimic motion.npz to scrub (joints in IsaacLab order)'),
         DeclareLaunchArgument('config_path', default_value=gains, description='kps/kds (same as nominal pose)'),
         DeclareLaunchArgument('interp_time', default_value='3.0', description='ramp seconds after A'),
         DeclareLaunchArgument('port', default_value='8080', description='viser port'),
@@ -31,5 +30,5 @@ def generate_launch_description():
              parameters=[{'config_path': Arg('config_path'), 'interp_time': ParameterValue(Arg('interp_time'), value_type=float)}]),
         Node(package='cpp_control', executable='keyframe_viewer.py', name='keyframe_viewer',
              output='screen', condition=IfCondition(Arg('viewer')),
-             arguments=[Arg('motion'), '--map', Arg('map'), '--port', Arg('port'), '--offset', Arg('offset')]),
+             arguments=[Arg('motion'), '--port', Arg('port'), '--offset', Arg('offset')]),
     ])

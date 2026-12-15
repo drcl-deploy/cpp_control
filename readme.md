@@ -53,11 +53,10 @@ ros2 launch cpp_control mini_pi_dive.launch.py
 buttons (joy / unitree gamepad): `X` nominal pose · `A` policy · `B` zeroing ·
 `Y` damping · `RB/R1` stand.
 
-**keyframe PD**: hold any frame of any motion.npz on the G1, joints nudged live — no policy involved.
+**keyframe PD**: hold any frame of any BeyondMimic motion.npz (IsaacLab joint order) on the G1, joints nudged live — no policy involved.
 
 ```bash
 ros2 launch cpp_control g1_keyframe_pd.launch.py motion:=/path/to/motion.npz
-#   map:=/path/to/map.json              # columns by name; default map.json beside the npz, else motor order
 #   offset:='left_wrist_roll_joint=-15' # deg on top of the clip; every joint also has a live slider
 #   interp_time:=5.0                    # ramp seconds after A
 ```

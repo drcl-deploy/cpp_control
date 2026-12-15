@@ -1,13 +1,12 @@
 #!/usr/bin/env python3
 """Scrub a motion.npz in viser, then push one frame's joint targets to g1_keyframe_pd_node.
 
-Columns resolve by name through map.json, else a full-width clip is motor order; pushes all 29 as JointState.
+Reads a BeyondMimic motion.npz (joint_pos in IsaacLab order); pushes all 29 joints as JointState.
 Usage: readme.md (keyframe PD).
 """
 from __future__ import annotations
 
 import argparse
-import json
 import os
 import re
 import sys
@@ -26,52 +25,43 @@ ON, OFF = (60, 200, 90), (150, 150, 150)  # anchor colour: limb in contact / fre
 SPAN = 90.0  # deg, max |offset| per joint
 
 
+def depth(model: mujoco.MjModel, b: int) -> int:
+    """Ancestors of body b; joints sorted by it (ties: model order) are in IsaacLab order."""
+    return 0 if b == 0 else 1 + depth(model, model.body_parentid[b])
+
+
 def limb(n: str) -> str:
     """Slider folder for a joint: 'left_knee_joint' -> 'left leg', 'waist_yaw_joint' -> 'waist'."""
     return 'waist' if n.startswith('waist') else n.split('_')[0] + (' leg' if re.search('hip|knee|ankle', n) else ' arm')
 
 
 class Clip:
-    """motion.npz (+ map.json) -> per-frame targets over the model's hinge joints (motor order)."""
+    """BeyondMimic motion.npz -> per-frame targets over the model's hinge joints (motor order)."""
 
-    def __init__(self, npz: str, spec_path: str, model: mujoco.MjModel, offset: dict | None = None):
-        z, spec = np.load(npz), json.loads(Path(spec_path).read_text()) if spec_path else {}
+    def __init__(self, npz: str, model: mujoco.MjModel, offset: dict | None = None):
+        z = np.load(npz)
         self.fps, self.jp = float(np.ravel(z['fps'])[0]), z['joint_pos']
         self.root_pos, self.root_quat = z['body_pos_w'][:, 0], z['body_quat_w'][:, 0]  # wxyz
         ids = [i for i in range(model.njnt) if model.jnt_type[i] == mujoco.mjtJoint.mjJNT_HINGE]
         self.names = [model.joint(i).name for i in ids]
-
-        if spec:
-            cols = {j['name']: j['id'] for j in spec['joints']}
-        elif self.jp.shape[1] == len(self.names):  # no map: standard clip, motor order (docs/motion.md)
-            cols = {n: i for i, n in enumerate(self.names)}
-        else:
-            sys.exit(f'{npz}: {self.jp.shape[1]} columns, model has {len(self.names)} joints; pass --map')
-        held = set(spec.get('sdk_held_at_zero', {}).values())
-        if len(cols) != self.jp.shape[1]:
-            sys.exit(f'{spec_path}: {len(cols)} joints, npz has {self.jp.shape[1]} columns')
-        orphan = [n for n in self.names if n not in cols and n not in held]
-        if orphan:
-            sys.exit(f'{spec_path}: neither mapped nor held at zero: {orphan}')
-        self.col = np.array([cols.get(n, -1) for n in self.names])
+        if self.jp.shape[1] != len(ids):
+            sys.exit(f'{npz}: joint_pos has {self.jp.shape[1]} columns, model has {len(ids)} joints')
+        il = sorted(ids, key=lambda i: (depth(model, model.jnt_bodyid[i]), i))
+        self.col = np.array([il.index(i) for i in ids])  # motor joint -> npz column
         self.qadr = model.jnt_qposadr[ids]
         rng = np.where(model.jnt_limited[ids, None], model.jnt_range[ids], [[-np.inf, np.inf]])
         self.lo, self.hi = rng[:, 0] + MARGIN, rng[:, 1] - MARGIN
-        # per-joint offset (rad) on top of the clip, for authoring slips (hook wrist roll/yaw);
-        # joints the clip doesn't drive read 0, so there the offset IS the target
+        # per-joint offset (rad) on top of the clip
         offset = offset or {}
         bad = sorted(n for n, v in offset.items() if n not in self.names or abs(v) > SPAN)
         if bad:
             sys.exit(f'--offset: unknown joint or |deg| > {SPAN}: {bad}')
         self.offset = np.radians([offset.get(n, 0.0) for n in self.names])
 
-        # optional crux extras: limb contacts, foothold anchors, bodies the model lacks (hooks)
+        # optional extras: limb contacts and their anchor points
         self.contact = z['contact'] if 'contact' in z.files else None
         self.anchor = z['anchor'] if 'anchor' in z.files else None
         self.limbs = list(z['limbs']) if 'limbs' in z.files else []
-        self.extra = {b: k for k, b in enumerate(spec.get('bodies', []))
-                      if mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, b) < 0}
-        self.body_pos = z['body_pos_w']
         holds = self.contact.all(1) if self.contact is not None else np.zeros(len(self.jp), bool)
         self.holds = np.flatnonzero(np.diff(np.r_[0, holds.astype(int)]) == 1)  # 4-contact starts
 
@@ -79,7 +69,7 @@ class Clip:
         return len(self.jp)
 
     def raw(self, f: int) -> np.ndarray:
-        return np.where(self.col >= 0, self.jp[f, self.col.clip(0)], 0.0) + self.offset
+        return self.jp[f, self.col] + self.offset
 
     def target(self, f: int):
         """Joint targets for frame f, clamped MARGIN inside the limits, plus what got clamped."""
@@ -110,8 +100,6 @@ class Viewer:
                 position=model.geom_pos[g], wxyz=model.geom_quat[g])
         self.anchors = [s.scene.add_icosphere(f'/anchor/{n}', radius=0.04, color=OFF)
                         for n in (clip.limbs if clip.anchor is not None else [])]
-        self.extras = {b: s.scene.add_icosphere(f'/extra/{b}', radius=0.03, color=(255, 140, 0))
-                       for b in clip.extra}
 
         start = int(clip.holds[0]) if len(clip.holds) else 0
         self.slider = s.gui.add_slider('frame', min=0, max=len(clip) - 1, step=1, initial_value=start)
@@ -162,8 +150,6 @@ class Viewer:
                     h.position, h.wxyz = d.xpos[b], d.xquat[b]
                 for k, h in enumerate(self.anchors):
                     h.position, h.color = c.anchor[f, k], ON if c.contact[f, k] else OFF
-                for b, h in self.extras.items():
-                    h.position = c.body_pos[f, c.extra[b]]
         touch = ' · '.join(f"{n} {'●' if c.contact[f, k] else '○'}" for k, n in enumerate(c.limbs)) \
             if c.contact is not None else ''
         _, clamped = c.target(f)
@@ -183,21 +169,18 @@ def main():
     root = os.environ.get('UNITREE_ROS2_ROOT', '')
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument('motion', help='motion.npz')
-    ap.add_argument('--map', default='', help='joint map json (default: map.json beside the npz, else motor order)')
     ap.add_argument('--model', default=f'{root}/unitree_mujoco/unitree_robots/g1/g1_29dof.xml')
     ap.add_argument('--topic', default='/keyframe/target')
     ap.add_argument('--port', type=int, default=8080)
     ap.add_argument('--offset', default='', help="deg on top of the clip, e.g. 'left_wrist_yaw_joint=90,right_wrist_roll_joint=-10'")
     args = ap.parse_args(remove_ros_args(sys.argv)[1:])
 
-    beside = Path(args.motion).with_name('map.json')
-    spec = args.map or (str(beside) if beside.is_file() else '')
-    for p in filter(None, (args.motion, spec, args.model)):
+    for p in (args.motion, args.model):
         if not Path(p).is_file():
             sys.exit(f'keyframe_viewer: missing {p}')
     model = mujoco.MjModel.from_xml_path(args.model)
     offset = {k: float(v) for k, v in (kv.split('=') for kv in args.offset.replace(' ', ',').split(',') if kv)}
-    clip = Clip(args.motion, spec, model, offset)
+    clip = Clip(args.motion, model, offset)
 
     rclpy.init()
     node = rclpy.create_node('keyframe_viewer')
