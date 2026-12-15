@@ -177,13 +177,13 @@ def main():
 
     for p in (args.motion, args.model):
         if not Path(p).is_file():
-            sys.exit(f'keyframe_viewer: missing {p}')
+            sys.exit(f'g1_keyframe_viewer: missing {p}')
     model = mujoco.MjModel.from_xml_path(args.model)
     offset = {k: float(v) for k, v in (kv.split('=') for kv in args.offset.replace(' ', ',').split(',') if kv)}
     clip = Clip(args.motion, model, offset)
 
     rclpy.init()
-    node = rclpy.create_node('keyframe_viewer')
+    node = rclpy.create_node('g1_keyframe_viewer')
     pub = node.create_publisher(JointState, args.topic, 1)
 
     def publish(names, q):

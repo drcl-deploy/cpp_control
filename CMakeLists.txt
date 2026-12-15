@@ -170,7 +170,7 @@ if(CPP_CONTROL_BUILD_RUNTIME)
     ament_target_dependencies(g1_locomotion_node
       rclcpp std_msgs sensor_msgs geometry_msgs ${G1_DEPS})
 
-    # Task: keyframe PD (g1) — hold a keyframe pushed by scripts/keyframe_viewer.py
+    # Task: keyframe PD (g1) — hold a keyframe pushed by scripts/g1_keyframe_viewer.py
     add_executable(g1_keyframe_pd_node src/tasks/keyframe/g1.cpp)
     target_link_libraries(g1_keyframe_pd_node cpp_control_g1)
     ament_target_dependencies(g1_keyframe_pd_node rclcpp sensor_msgs ${G1_DEPS})
@@ -268,7 +268,7 @@ install(DIRECTORY launch config models include
 
 install(PROGRAMS
   scripts/npz_motion_publisher.py
-  scripts/keyframe_viewer.py
+  scripts/g1_keyframe_viewer.py
   # scripts/viser_ghost_g1_residual.py   # LEGACY (vibe v1) — reference only
   scripts/attn_viewer.py
   scripts/vibe/attention_overlay_viewer.py

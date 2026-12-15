@@ -28,7 +28,7 @@ def generate_launch_description():
         Node(package='cpp_control', executable='g1_keyframe_pd_node', name='g1_keyframe_pd_node',
              output='screen',
              parameters=[{'config_path': Arg('config_path'), 'interp_time': ParameterValue(Arg('interp_time'), value_type=float)}]),
-        Node(package='cpp_control', executable='keyframe_viewer.py', name='keyframe_viewer',
+        Node(package='cpp_control', executable='g1_keyframe_viewer.py', name='g1_keyframe_viewer',
              output='screen', condition=IfCondition(Arg('viewer')),
              arguments=[Arg('motion'), '--port', Arg('port'), '--offset', Arg('offset')]),
     ])
