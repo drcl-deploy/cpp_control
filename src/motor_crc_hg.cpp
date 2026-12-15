@@ -19,8 +19,10 @@ void get_crc(unitree_hg::msg::LowCmd &msg) {
 
   memcpy(&raw.reserve[0], &msg.reserve[0], 4);
 
-  raw.crc = crc32_core((uint32_t *)&raw, (sizeof(LowCmd) >> 2) - 1);
-  msg.crc = raw.crc;
+  // memcpy, not a cast: aliasing floats as uint32_t is UB and -O3 corrupts the CRC
+  std::array<uint32_t, sizeof(LowCmd) / 4> words;
+  memcpy(words.data(), &raw, sizeof(raw));
+  msg.crc = crc32_core(words.data(), words.size() - 1);
 }
 
 uint32_t crc32_core(uint32_t *ptr, uint32_t len) {
