@@ -170,6 +170,11 @@ if(CPP_CONTROL_BUILD_RUNTIME)
     ament_target_dependencies(g1_locomotion_node
       rclcpp std_msgs sensor_msgs geometry_msgs ${G1_DEPS})
 
+    # Task: keyframe PD (g1) — hold a keyframe pushed by scripts/g1_keyframe_viewer.py
+    add_executable(g1_keyframe_pd_node src/tasks/keyframe/g1.cpp)
+    target_link_libraries(g1_keyframe_pd_node cpp_control_g1)
+    ament_target_dependencies(g1_keyframe_pd_node rclcpp sensor_msgs ${G1_DEPS})
+
     # Task: tracker (g1 textop — standalone WBC)
     add_executable(g1_textop_node src/tasks/tracker/g1_textop_tracker.cpp)
     target_link_libraries(g1_textop_node cpp_control_g1 cpp_control_deploy)
@@ -222,7 +227,7 @@ if(CPP_CONTROL_BUILD_RUNTIME)
       message(STATUS "vision_encoders NOT found -- g1_vibe_sonic_node disabled")
     endif()
 
-    list(APPEND INSTALL_TARGETS g1_locomotion_node g1_textop_node g1_sonic_node)
+    list(APPEND INSTALL_TARGETS g1_locomotion_node g1_keyframe_pd_node g1_textop_node g1_sonic_node)
   endif()
 
   # ── Level 1 + tasks: mini_pi (needs messages) ────────────────
@@ -263,6 +268,7 @@ install(DIRECTORY launch config models include
 
 install(PROGRAMS
   scripts/npz_motion_publisher.py
+  scripts/g1_keyframe_viewer.py
   # scripts/viser_ghost_g1_residual.py   # LEGACY (vibe v1) — reference only
   scripts/attn_viewer.py
   scripts/vibe/attention_overlay_viewer.py

@@ -42,6 +42,9 @@ ros2 launch cpp_control g1_vibe_sonic.launch.py \
 ros2 launch cpp_control g1_sonic_tracker.launch.py motion_path:=''
 publish-motion /path/to/motion.npz     # stage -> RB -> L1 prep -> A track -> RB -> repeat
 
+# G1 keyframe PD: ramp to any frame of a BeyondMimic motion.npz (viewer needs: pip install viser mujoco)
+ros2 launch cpp_control g1_keyframe_pd.launch.py motion:=/path/to/motion.npz
+
 # deploy infra self-test (+ optional smoke of a real export)
 ./build/cpp_control/deploy_selftest [policy.onnx [policy.manifest.json]]
 
