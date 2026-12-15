@@ -45,7 +45,7 @@ publish-motion /path/to/motion.npz     # stage -> RB -> L1 prep -> A track -> RB
 # G1 keyframe PD: scrub a clip in viser (localhost:8080), Commit & push a frame, A ramps the joints to it
 ros2 launch cpp_control g1_keyframe_pd.launch.py motion:=/path/to/motion.npz   # needs map.json beside it
 ros2 launch cpp_control g1_keyframe_pd.launch.py motion:=... map:=/path/to/map.json interp_time:=5.0
-ros2 launch cpp_control g1_keyframe_pd.launch.py motion:=... offset:='left_wrist_yaw_joint=90,right_wrist_yaw_joint=-90'  # deg on top of the clip; wrists also get live sliders
+ros2 launch cpp_control g1_keyframe_pd.launch.py motion:=... offset:='left_wrist_yaw_joint=90,right_wrist_yaw_joint=-90'  # deg on top of the clip; every joint also gets a live slider
 
 # deploy infra self-test (+ optional smoke of a real export)
 ./build/cpp_control/deploy_selftest [policy.onnx [policy.manifest.json]]

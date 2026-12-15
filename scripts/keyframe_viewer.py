@@ -26,6 +26,11 @@ ON, OFF = (60, 200, 90), (150, 150, 150)  # anchor colour: limb in contact / fre
 SPAN = 90.0  # deg, max |offset| per joint
 
 
+def limb(n: str) -> str:
+    """Slider folder for a joint: 'left_knee_joint' -> 'left leg', 'waist_yaw_joint' -> 'waist'."""
+    return 'waist' if n.startswith('waist') else n.split('_')[0] + (' leg' if re.search('hip|knee|ankle', n) else ' arm')
+
+
 class Clip:
     """motion.npz + map.json -> per-frame targets over the model's hinge joints (motor order)."""
 
@@ -79,7 +84,7 @@ class Clip:
 
 
 class Viewer:
-    def __init__(self, clip: Clip, model: mujoco.MjModel, port: int, publish, tune: str = 'wrist'):
+    def __init__(self, clip: Clip, model: mujoco.MjModel, port: int, publish):
         self.clip, self.model, self.data, self.publish = clip, model, mujoco.MjData(model), publish
         self.lock = threading.Lock()
         s = self.server = viser.ViserServer(port=port)
@@ -109,12 +114,18 @@ class Viewer:
             s.gui.add_button('◀ prev 4-contact hold').on_click(lambda _: self.jump(-1))
             s.gui.add_button('next 4-contact hold ▶').on_click(lambda _: self.jump(+1))
         self.info = s.gui.add_markdown('')
-        with s.gui.add_folder('joint offsets (deg)'):  # sliders: joints matching --tune, plus any offset set
-            for i, n in enumerate(clip.names):
-                if re.search(tune, n) or clip.offset[i]:
-                    h = s.gui.add_slider(n, min=-SPAN, max=SPAN, step=0.5,
-                                         initial_value=float(np.degrees(clip.offset[i])))
-                    h.on_update(lambda e, i=i: self.nudge(i, e.target.value))
+        self.sliders = []
+        with s.gui.add_folder('joint offsets (deg)'):  # one slider per joint, by limb; open if offset set
+            for g in dict.fromkeys(map(limb, clip.names)):
+                idx = [i for i, n in enumerate(clip.names) if limb(n) == g]
+                with s.gui.add_folder(g, expand_by_default=bool(clip.offset[idx].any())):
+                    for i in idx:
+                        h = s.gui.add_slider(re.sub(r'^(left|right)_|_joint$', '', clip.names[i]),
+                                             min=-SPAN, max=SPAN, step=0.5,
+                                             initial_value=float(np.degrees(clip.offset[i])))
+                        h.on_update(lambda e, i=i: self.nudge(i, e.target.value))
+                        self.sliders.append(h)
+            s.gui.add_button('zero offsets').on_click(lambda _: self.zero())
         s.gui.add_button('Commit & push').on_click(lambda _: self.push())
         self.status = s.gui.add_markdown('_nothing pushed yet_')
         self.slider.on_update(lambda _: self.render())
@@ -129,6 +140,10 @@ class Viewer:
     def nudge(self, i: int, deg: float):
         self.clip.offset[i] = np.radians(deg)
         self.render()
+
+    def zero(self):
+        for h in self.sliders:
+            h.value = 0.0
 
     def render(self):
         c, f = self.clip, int(self.slider.value)
@@ -168,7 +183,6 @@ def main():
     ap.add_argument('--topic', default='/keyframe/target')
     ap.add_argument('--port', type=int, default=8080)
     ap.add_argument('--offset', default='', help="deg on top of the clip, e.g. 'left_wrist_yaw_joint=90,right_wrist_roll_joint=-10'")
-    ap.add_argument('--tune', default='wrist', help='regex: joints that get an offset slider')
     args = ap.parse_args(remove_ros_args(sys.argv)[1:])
 
     spec = args.map or str(Path(args.motion).with_name('map.json'))
@@ -189,7 +203,7 @@ def main():
         pub.publish(msg)
         node.get_logger().info(f'pushed keyframe on {args.topic}')
 
-    Viewer(clip, model, args.port, publish, args.tune)
+    Viewer(clip, model, args.port, publish)
     node.get_logger().info(f'{len(clip)} frames, {len(clip.holds)} 4-contact holds · http://localhost:{args.port}')
     try:
         rclpy.spin(node)
