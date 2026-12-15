@@ -18,7 +18,7 @@ def generate_launch_description():
     gains = os.path.join(get_package_share_directory('cpp_control'), 'config', 'locomotion', 'g1.yaml')
     return LaunchDescription([
         DeclareLaunchArgument('motion', description='motion.npz to scrub'),
-        DeclareLaunchArgument('map', default_value='', description="joint map json ('' = map.json beside the npz)"),
+        DeclareLaunchArgument('map', default_value='', description="joint map json ('' = map.json beside the npz, else motor order)"),
         DeclareLaunchArgument('config_path', default_value=gains, description='kps/kds (same as nominal pose)'),
         DeclareLaunchArgument('interp_time', default_value='3.0', description='ramp seconds after A'),
         DeclareLaunchArgument('port', default_value='8080', description='viser port'),

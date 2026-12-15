@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Scrub a motion.npz in viser, then push one frame's joint targets to g1_keyframe_pd_node.
 
-Columns resolve by name through the clip's map.json; pushes all 29 joints as sensor_msgs/JointState.
+Columns resolve by name through map.json, else a full-width clip is motor order; pushes all 29 as JointState.
 Usage: readme.md (keyframe PD).
 """
 from __future__ import annotations
@@ -17,9 +17,9 @@ from pathlib import Path
 import mujoco
 import numpy as np
 import rclpy
+import viser
 from rclpy.utilities import remove_ros_args
 from sensor_msgs.msg import JointState
-import viser
 
 MARGIN = 0.05  # rad kept clear of every joint limit
 ON, OFF = (60, 200, 90), (150, 150, 150)  # anchor colour: limb in contact / free
@@ -32,19 +32,24 @@ def limb(n: str) -> str:
 
 
 class Clip:
-    """motion.npz + map.json -> per-frame targets over the model's hinge joints (motor order)."""
+    """motion.npz (+ map.json) -> per-frame targets over the model's hinge joints (motor order)."""
 
     def __init__(self, npz: str, spec_path: str, model: mujoco.MjModel, offset: dict | None = None):
-        z, spec = np.load(npz), json.loads(Path(spec_path).read_text())
-        self.fps, self.jp = float(z['fps'][0]), z['joint_pos']
+        z, spec = np.load(npz), json.loads(Path(spec_path).read_text()) if spec_path else {}
+        self.fps, self.jp = float(np.ravel(z['fps'])[0]), z['joint_pos']
         self.root_pos, self.root_quat = z['body_pos_w'][:, 0], z['body_quat_w'][:, 0]  # wxyz
-        cols = {j['name']: j['id'] for j in spec['joints']}
+        ids = [i for i in range(model.njnt) if model.jnt_type[i] == mujoco.mjtJoint.mjJNT_HINGE]
+        self.names = [model.joint(i).name for i in ids]
+
+        if spec:
+            cols = {j['name']: j['id'] for j in spec['joints']}
+        elif self.jp.shape[1] == len(self.names):  # no map: standard clip, motor order (docs/motion.md)
+            cols = {n: i for i, n in enumerate(self.names)}
+        else:
+            sys.exit(f'{npz}: {self.jp.shape[1]} columns, model has {len(self.names)} joints; pass --map')
         held = set(spec.get('sdk_held_at_zero', {}).values())
         if len(cols) != self.jp.shape[1]:
             sys.exit(f'{spec_path}: {len(cols)} joints, npz has {self.jp.shape[1]} columns')
-
-        ids = [i for i in range(model.njnt) if model.jnt_type[i] == mujoco.mjtJoint.mjJNT_HINGE]
-        self.names = [model.joint(i).name for i in ids]
         orphan = [n for n in self.names if n not in cols and n not in held]
         if orphan:
             sys.exit(f'{spec_path}: neither mapped nor held at zero: {orphan}')
@@ -178,15 +183,16 @@ def main():
     root = os.environ.get('UNITREE_ROS2_ROOT', '')
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument('motion', help='motion.npz')
-    ap.add_argument('--map', default='', help='joint map json (default: map.json beside the npz)')
+    ap.add_argument('--map', default='', help='joint map json (default: map.json beside the npz, else motor order)')
     ap.add_argument('--model', default=f'{root}/unitree_mujoco/unitree_robots/g1/g1_29dof.xml')
     ap.add_argument('--topic', default='/keyframe/target')
     ap.add_argument('--port', type=int, default=8080)
     ap.add_argument('--offset', default='', help="deg on top of the clip, e.g. 'left_wrist_yaw_joint=90,right_wrist_roll_joint=-10'")
     args = ap.parse_args(remove_ros_args(sys.argv)[1:])
 
-    spec = args.map or str(Path(args.motion).with_name('map.json'))
-    for p in (args.motion, spec, args.model):
+    beside = Path(args.motion).with_name('map.json')
+    spec = args.map or (str(beside) if beside.is_file() else '')
+    for p in filter(None, (args.motion, spec, args.model)):
         if not Path(p).is_file():
             sys.exit(f'keyframe_viewer: missing {p}')
     model = mujoco.MjModel.from_xml_path(args.model)
